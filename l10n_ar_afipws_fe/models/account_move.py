@@ -99,11 +99,10 @@ class AccountMove(models.Model):
                 validation_type = self.env["res.company"]._get_environment_type()
                 # if we are on homologation env and we dont have certificates
                 # we validate only locally
-                if validation_type == "homologation":
-                    try:
-                        rec.company_id.get_key_and_certificate(validation_type)
-                    except Exception:
-                        validation_type = False
+                if validation_type == "homologation" and not rec.company_id._has_afip_certificate(
+                    validation_type
+                ):
+                    validation_type = False
                 rec.validation_type = validation_type
             else:
                 rec.validation_type = False
@@ -216,7 +215,7 @@ class AccountMove(models.Model):
             doc_afip_code = inv.l10n_latam_document_type_id.code
 
             # authenticate against AFIP:
-            ws = inv.company_id.get_connection(afip_ws).connect()
+            ws = inv.company_id._get_connection(afip_ws)._connect()
 
             if afip_ws == "wsfex":
                 if not country:

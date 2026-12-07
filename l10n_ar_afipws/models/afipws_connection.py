@@ -29,10 +29,14 @@ class AfipwsConnection(models.Model):
     )
     token = fields.Text(
         "Token",
+        groups="base.group_system",
+        compute="_compute_ticket",
         readonly=True,
     )
     sign = fields.Text(
         "Sign",
+        groups="base.group_system",
+        compute="_compute_ticket",
         readonly=True,
     )
     generationtime = fields.Datetime("Generation Time", readonly=True)
@@ -63,6 +67,19 @@ class AfipwsConnection(models.Model):
         "AFIP WS",
         required=True,
     )
+
+    def _compute_ticket(self):
+        self.check_field_access_rights("read", ["token", "sign"])
+        self.check_access_rights("read")
+        self.check_access_rule("read")
+        tickets = (
+            self.env["afipws.connection.ticket"].sudo().search([("connection_id", "in", self.ids)])
+        )
+        by_connection = {ticket.connection_id.id: ticket for ticket in tickets}
+        for connection in self:
+            ticket = by_connection.get(connection.id)
+            connection.token = ticket.token if ticket else False
+            connection.sign = ticket.sign if ticket else False
 
     @api.depends("type", "afip_ws")
     def _compute_afip_urls(self):
@@ -118,11 +135,17 @@ class AfipwsConnection(models.Model):
                 % (afip_ws, self.afip_ws)
             )
 
-    def connect(self):
-        """
-        Method to be called
-        """
+    def _connect(self):
+        """Build an AFIP client for a connection visible to the caller."""
         self.ensure_one()
+        self.check_access_rights("read")
+        self.check_access_rule("read")
+        self.company_id._check_afip_company_access()
+        ticket = (
+            self.env["afipws.connection.ticket"].sudo().search([("connection_id", "=", self.id)])
+        )
+        if not ticket.token or not ticket.sign:
+            raise UserError(_("The AFIP connection has no authorization ticket."))
         _logger.info(
             "Getting connection to ws %s from libraries on "
             "connection id %s" % (self.afip_ws, self.id)
@@ -168,8 +191,8 @@ class AfipwsConnection(models.Model):
 
         cuit = self.company_id.partner_id.ensure_vat()
         ws.Cuit = cuit
-        ws.Token = self.token
-        ws.Sign = self.sign
+        ws.Token = ticket.token
+        ws.Sign = ticket.sign
         # TODO till this this PR is accepted
         ws.Obs = ""
         ws.Errores = []

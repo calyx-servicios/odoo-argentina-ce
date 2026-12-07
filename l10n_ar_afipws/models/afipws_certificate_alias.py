@@ -41,6 +41,9 @@ class AfipwsCertificateAlias(models.Model):
     )
     key = fields.Text(
         "Private Key",
+        groups="base.group_system",
+        compute="_compute_key",
+        inverse="_inverse_key",
         readonly=True,
         states={"draft": [("readonly", False)]},
     )
@@ -159,6 +162,27 @@ class AfipwsCertificateAlias(models.Model):
             self.state_id = self.company_id.state_id.id
             self.city = self.company_id.city
             self.company_cuit = self.company_id.vat
+
+    def _compute_key(self):
+        self.check_field_access_rights("read", ["key"])
+        self.check_access_rights("read")
+        self.check_access_rule("read")
+        keys = self.env["afipws.certificate.key"].sudo().search([("alias_id", "in", self.ids)])
+        values = {record.alias_id.id: record.value for record in keys}
+        for alias in self:
+            alias.key = values.get(alias.id, False)
+
+    def _inverse_key(self):
+        self.check_field_access_rights("write", ["key"])
+        self.check_access_rights("write")
+        self.check_access_rule("write")
+        key_model = self.env["afipws.certificate.key"].sudo()
+        for alias in self:
+            key = key_model.search([("alias_id", "=", alias.id)])
+            if key:
+                key.value = alias.key
+            elif alias.key:
+                key_model.create({"alias_id": alias.id, "value": alias.key})
 
     def action_confirm(self):
         if not self.key:

@@ -53,7 +53,7 @@
                             <field name="certificate_ids"/>
                         </page>
                         <page string="Key" groups="base.group_no_one">
-                            <field name="key"/>
+                            <field name="key" groups="base.group_system"/>
                         </page>
                     </notebook  >
                 </sheet>

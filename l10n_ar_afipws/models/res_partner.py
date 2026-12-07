@@ -97,14 +97,13 @@ class ResPartner(models.Model):
         # GET COMPANY
         # if there is certificate for user company, use that one, if not
         # use the company for the first certificate found
-        company = self.env.user.company_id
+        company = self.env.company
         env_type = company._get_environment_type()
-        try:
-            certificate = company.get_key_and_certificate(company._get_environment_type())
-        except Exception:
+        if not company._has_afip_certificate(env_type):
             certificate = self.env["afipws.certificate"].search(
                 [
                     ("alias_id.type", "=", env_type),
+                    ("alias_id.company_id", "in", self.env.companies.ids),
                     ("state", "=", "confirmed"),
                 ],
                 limit=1,
@@ -114,7 +113,7 @@ class ResPartner(models.Model):
             company = certificate.alias_id.company_id
 
         # consultamos a5 ya que extiende a4 y tiene validez de constancia
-        padron = company.get_connection("ws_sr_constancia_inscripcion").connect()
+        padron = company._get_connection("ws_sr_constancia_inscripcion")._connect()
         error_msg = _(
             "No pudimos actualizar desde padron afip al partner %s (%s).\n"
             "Recomendamos verificar manualmente en la página de AFIP.\n"
