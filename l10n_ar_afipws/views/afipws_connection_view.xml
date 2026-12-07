@@ -12,8 +12,8 @@
                         <field name="uniqueid"/>
                         <field name="generationtime"/>
                         <field name="expirationtime"/>
-                        <field name="sign"/>
-                        <field name="token"/>
+                        <field name="sign" groups="base.group_system"/>
+                        <field name="token" groups="base.group_system"/>
                         <field name="afip_login_url"/>
                         <field name="afip_ws_url"/>
                         <field name="company_id"/>

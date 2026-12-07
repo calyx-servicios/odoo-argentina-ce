@@ -50,8 +50,7 @@ class AfipwsCertificate(models.Model):
         index=True,
         readonly=True,
         default="draft",
-        help="* The 'Draft' state is used when a user is creating a new pair "
-        "key. Warning: everybody can see the key."
+        help="* The 'Draft' state is used when an administrator is creating a new key pair."
         "\n* The 'Confirmed' state is used when a certificate is valid."
         "\n* The 'Canceled' state is used when the key is not more used. You "
         "cant use this key again.",

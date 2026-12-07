@@ -65,7 +65,7 @@ class AccountJournal(models.Model):
 
         if not afip_ws:
             return _("No AFIP WS selected on point of sale %s") % (self.name)
-        ws = company.get_connection(afip_ws).connect()
+        ws = company._get_connection(afip_ws)._connect()
         # call the webservice method to get the last invoice at AFIP:
 
         try:
@@ -111,7 +111,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        ws = self.company_id.get_connection(afip_ws).connect()
+        ws = self.company_id._get_connection(afip_ws)._connect()
         ws.Dummy()
         title = _("AFIP service %s\n") % afip_ws
         msg = "AppServerStatus: %s DbServerStatus: %s AuthServerStatus: %s" % (
@@ -126,7 +126,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        ws = self.company_id.get_connection(afip_ws).connect()
+        ws = self.company_id._get_connection(afip_ws)._connect()
         if afip_ws == "wsfex":
             ret = ws.GetParamPtosVenta()
         elif afip_ws == "wsfe":
@@ -142,7 +142,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        ws = self.company_id.get_connection(afip_ws).connect()
+        ws = self.company_id._get_connection(afip_ws)._connect()
         if afip_ws == "wsfex":
             ret = ws.GetParamTipoCbte(sep=",")
         elif afip_ws == "wsfe":
@@ -162,7 +162,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        ws = self.company_id.get_connection(afip_ws).connect()
+        ws = self.company_id._get_connection(afip_ws)._connect()
         if afip_ws == "wsbfe":
             ret = ws.GetParamZonas()
         else:
@@ -178,7 +178,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        ws = self.company_id.get_connection(afip_ws).connect()
+        ws = self.company_id._get_connection(afip_ws)._connect()
         if afip_ws == "wsbfe":
             ret = ws.GetParamNCM()
         else:
@@ -194,7 +194,7 @@ class AccountJournal(models.Model):
         afip_ws = self.afip_ws
         if not afip_ws:
             raise UserError(_("No AFIP WS selected"))
-        self.company_id.get_connection(afip_ws).connect()
+        self.company_id._get_connection(afip_ws)._connect()
 
     def get_pyafipws_currency_rate(self, currency):
         raise UserError(

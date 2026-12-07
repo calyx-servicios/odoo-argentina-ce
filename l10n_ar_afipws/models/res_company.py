@@ -4,7 +4,7 @@
 ##############################################################################
 from odoo import fields, models, api, _
 import logging
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 import dateutil.parser
 import pytz
 import odoo.tools as tools
@@ -60,15 +60,28 @@ class ResCompany(models.Model):
         _logger.info("Running arg electronic invoice on %s mode" % environment_type)
         return environment_type
 
-    def get_key_and_certificate(self, environment_type):
-        """
-        Funcion que busca para el environment_type definido,
-        una clave y un certificado en los siguientes lugares y segun estas
-        prioridades:
-        * en el conf del server de odoo
-        * en registros de esta misma clase
-        """
+    def _check_afip_company_access(self):
         self.ensure_one()
+        self.check_access_rights("read")
+        self.check_access_rule("read")
+        if not self.env.su and (
+            not self.env.user.has_group("base.group_user") or self not in self.env.companies
+        ):
+            raise AccessError(_("AFIP is restricted to your enabled companies."))
+
+    def _has_afip_certificate(self, environment_type):
+        self._check_afip_company_access()
+        try:
+            self._get_key_and_certificate(environment_type)
+        except UserError:
+            return False
+        return True
+
+    def _get_key_and_certificate(self, environment_type):
+        """Return the company certificate, falling back to server configuration."""
+        self._check_afip_company_access()
+        if environment_type not in ("production", "homologation"):
+            raise UserError(_("Unsupported AFIP environment."))
         pkey = False
         cert = False
         msg = False
@@ -90,7 +103,7 @@ class ResCompany(models.Model):
                 % (environment_type, environment_type)
             )
         if certificate:
-            pkey = certificate.alias_id.key
+            pkey = certificate.alias_id.sudo().key
             cert = certificate.crt
             _logger.info("Using DB certificates")
         # not certificate on bd, we search on odo conf file
@@ -123,8 +136,8 @@ class ResCompany(models.Model):
             raise UserError(msg)
         return (pkey, cert)
 
-    def get_connection(self, afip_ws):
-        self.ensure_one()
+    def _get_connection(self, afip_ws):
+        self._check_afip_company_access()
         _logger.info("Getting connection for company %s and ws %s" % (self.name, afip_ws))
         now = fields.Datetime.now()
         environment_type = self._get_environment_type()
@@ -145,21 +158,24 @@ class ResCompany(models.Model):
 
     def _create_connection(self, afip_ws, environment_type):
         """
-        This function should be called from get_connection. Not to be used
-        directyl
-        TODO ver si podemos usar metodos de pyafipws para esto
+        Renew the company's AFIP ticket for the given service.
         """
-        self.ensure_one()
+        self._check_afip_company_access()
         _logger.info(
             "Creating connection for company %s, environment type %s and ws "
             "%s" % (self.name, environment_type, afip_ws)
         )
-        login_url = self.env["afipws.connection"].get_afip_login_url(environment_type)
-        pkey, cert = self.get_key_and_certificate(environment_type)
+        connections = self.env["afipws.connection"]
+        if not connections.get_afip_ws_url(afip_ws, environment_type):
+            raise UserError(_("AFIP Webservice %s not implemented yet" % afip_ws))
+        login_url = connections.get_afip_login_url(environment_type)
+        pkey, cert = self._get_key_and_certificate(environment_type)
         # because pyafipws wsaa loos for "BEGIN RSA PRIVATE KEY" we change key
         if pkey.startswith("-----BEGIN PRIVATE KEY-----"):
             pkey = pkey.replace(" PRIVATE KEY", " RSA PRIVATE KEY")
-        auth_data = self.authenticate(afip_ws, cert, pkey, wsdl=login_url)
+        auth_data = self._authenticate(afip_ws, cert, pkey, wsdl=login_url)
+        token = auth_data.pop("token")
+        sign = auth_data.pop("sign")
         auth_data.update(
             {
                 "company_id": self.id,
@@ -179,11 +195,15 @@ class ResCompany(models.Model):
             .replace(tzinfo=None)
         )
 
+        connection = connections.sudo().create(auth_data)
+        self.env["afipws.connection.ticket"].sudo().create(
+            {"connection_id": connection.id, "token": token, "sign": sign}
+        )
         _logger.info("Successful Connection to AFIP.")
-        return self.connection_ids.create(auth_data)
+        return connection.sudo(self.env.su)
 
     @api.model
-    def authenticate(
+    def _authenticate(
         self, service, certificate, private_key, force=False, cache="", wsdl="", proxy=""
     ):
         """
